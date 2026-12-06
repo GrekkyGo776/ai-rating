@@ -25,6 +25,8 @@ class CatalogTest(unittest.TestCase):
     def test_sources_keep_versions_and_modes(self):
         self.assertNotEqual(build.key("Qwen3.8 Max (0902)"), build.key("Qwen 3.8 Max"))
         self.assertEqual(build.key("Gemma 4 31B"), build.key("Gemma 4 31B IT"))
+        self.assertEqual(build.key("Ergo"), build.key("Amazon Ergo"))
+        self.assertEqual(build.org_name("Thinky"), "Thinking Machines")
         self.assertEqual(build.bench_identity("Qwen3.8 Max (0902) (xhigh)"), ("Qwen3.8 Max (0902)", "xhigh"))
         self.assertEqual(build.bench_identity("Doubao (Nov 2026, high)"), ("Doubao (Nov 2026)", "high"))
 

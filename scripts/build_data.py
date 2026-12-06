@@ -498,7 +498,7 @@ ORG_NAMES = {
     "z.ai": "Z.ai", "z ai": "Z.ai", "mistral": "Mistral", "mistral ai": "Mistral", "minimax": "MiniMax", "nvidia": "NVIDIA",
     "xiaomi": "Xiaomi", "tencent": "Tencent", "amazon": "Amazon", "microsoft": "Microsoft", "cohere": "Cohere",
     "ibm": "IBM", "stepfun": "StepFun", "bytedance": "ByteDance", "baidu": "Baidu", "inclusionai": "InclusionAI",
-    "ant group": "InclusionAI", "thinking machines": "Thinking Machines", "allenai": "Ai2", "ai2": "Ai2",
+    "ant group": "InclusionAI", "thinking machines": "Thinking Machines", "thinky": "Thinking Machines", "allenai": "Ai2", "ai2": "Ai2",
 }
 ORG_COUNTRY = {
     "OpenAI": "us", "Google": "us", "Anthropic": "us", "Meta": "us", "xAI": "us", "NVIDIA": "us", "Amazon": "us",
