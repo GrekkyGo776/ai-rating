@@ -55,6 +55,8 @@ ARENA_SECTIONS = [
     ("hard", "text_style_control", "hard_prompts"),
     ("web", "webdev", "overall"),
     ("web_react", "webdev", "webdev-react"),
+    ("web_html", "webdev", "webdev-html"),
+    ("web_image", "webdev", "image_to_webdev"),
     ("vision", "vision", "overall"),
     ("vision_hw", "vision", "homework"),
     ("doc", "document", "overall"),
@@ -125,6 +127,7 @@ def fetch_arena() -> dict:
         use_parquet = False
     by_subset: dict[str, list[dict]] = {}
     sections = {}
+    section_dates = {}
     published = None
 
     def load_rows(subset: str, category: str) -> list[dict]:
@@ -154,7 +157,8 @@ def fetch_arena() -> dict:
         rows = load_rows(subset, category)
         if not rows:
             raise RuntimeError(f"Arena: пустой раздел {subset}/{category}")
-        published = max(published or "", max(str(r["leaderboard_publish_date"])[:10] for r in rows))
+        section_dates[sid] = max(str(r["leaderboard_publish_date"])[:10] for r in rows)
+        published = max(published or "", section_dates[sid])
         parsed = []
         for r in rows:
             elo = _arena_num(r, "rating", "index_score")
@@ -167,7 +171,8 @@ def fetch_arena() -> dict:
                 "name": r["model_name"],
                 "org": r.get("organization") or "",
                 "license": r.get("license") or "",
-                "elo": round(elo, 1),
+                # В Code Arena близкие результаты могут совпасть при округлении до десятых.
+                "elo": round(elo, 6 if subset == "webdev" else 1),
                 "lo": round(lo, 1) if lo is not None else None,
                 "hi": round(hi, 1) if hi is not None else None,
                 "votes": votes,
@@ -177,7 +182,7 @@ def fetch_arena() -> dict:
                 item.update(agent_costs[r["model_name"]])
             parsed.append(item)
         sections[sid] = parsed
-    return {"published": published, "sections": sections}
+    return {"published": published, "section_dates": section_dates, "sections": sections}
 
 
 # ───────────────────────── Epoch ─────────────────────────
@@ -742,7 +747,8 @@ def merge(status: dict | None = None) -> dict:
         "built": now.isoformat(timespec="minutes"),
         "status": status,
         "sources": {
-            "arena": {"published": arena.get("published"), "url": f"https://huggingface.co/datasets/{HF_DATASET}"},
+            "arena": {"published": arena.get("published"), "dates": arena.get("section_dates", {}),
+                      "url": f"https://huggingface.co/datasets/{HF_DATASET}"},
             "epoch": {"latest_model": epoch.get("latest_model_date"), "url": "https://epoch.ai/benchmarks"},
             "openrouter": {"url": "https://openrouter.ai/models"},
             "designarena": {"url": "https://www.designarena.ai/leaderboard"},
@@ -756,10 +762,12 @@ def merge(status: dict | None = None) -> dict:
         meta["count"] = source_count(src, caches[src])
         meta["fetched"] = status.get(src, {}).get("fetched")
     OUT.mkdir(parents=True, exist_ok=True)
+    selected = rating_pool(out, result["built"][:10])
+    result["rating_ids"] = [m["id"] for m in selected]
     save_json(OUT / "models.json", result)
     write_history(out, now.date().isoformat(), ahist.get("snaps", {}), arena.get("published"))
     write_agent_csv(out, arena.get("published"))
-    write_sheet_csv(out, result)
+    write_sheet_csv(selected, result)
     matched = sum(1 for r in out if r["eci"] and r["arena"].get("text"))
     print(f"моделей на сайте: {len(out)}; с индексом Epoch и Arena: {matched}; с ценой: {sum(1 for r in out if r['price'])}")
     return result
@@ -780,10 +788,8 @@ def _fmt_ci_ru(obj: dict | None, pct: bool = False) -> str:
     return f"{lo:.1f} – {hi:.1f}".replace(".", ",")
 
 
-def write_sheet_csv(models: list[dict], result: dict) -> None:
-    """Компактный каталог (~200–280 актуальных моделей) для IMPORTDATA в Google Таблицу."""
-    built_iso = result.get("built") or ""
-    built_day = built_iso[:10]
+def rating_pool(models: list[dict], built_day: str) -> list[dict]:
+    """Общая база процентилей для сайта и таблицы до применения пользовательских фильтров."""
     cutoff = (dt.date.fromisoformat(built_day) - dt.timedelta(days=550)).isoformat() if len(built_day) == 10 else ""
     top_ids: set[str] = set()
     for sec in ("text", "ru", "web", "web_react", "vision", "vision_hw"):
@@ -808,6 +814,13 @@ def write_sheet_csv(models: list[dict], result: dict) -> None:
         m["name"],
     ))
 
+    return selected
+
+
+def write_sheet_csv(selected: list[dict], result: dict) -> None:
+    """Стабильные 50 столбцов для IMPORTDATA, без изменения ссылок в таблицах."""
+    built_iso = result.get("built") or ""
+    built_day = built_iso[:10]
     fx_rate = (result.get("fx") or {}).get("usd_rub") or ""
     arena_pub = ((result.get("sources") or {}).get("arena") or {}).get("published") or ""
     arena_pub_ru = ".".join(reversed(arena_pub.split("-"))) if len(arena_pub) == 10 else arena_pub
@@ -852,7 +865,7 @@ def write_sheet_csv(models: list[dict], result: dict) -> None:
             (ar.get("text") or {}).get("elo", ""), (ar.get("text") or {}).get("mode") or "",
             (ar.get("ru") or {}).get("elo", ""), (ar.get("ru") or {}).get("mode") or "",
             (ar.get("math") or {}).get("elo", ""), (ar.get("math") or {}).get("mode") or "",
-            (ar.get("web") or {}).get("elo", ""), (ar.get("web") or {}).get("mode") or "",
+            round(ar["web"]["elo"], 1) if ar.get("web") else "", (ar.get("web") or {}).get("mode") or "",
             (ar.get("vision") or {}).get("elo", ""), (ar.get("vision") or {}).get("mode") or "",
             (ar.get("vision_hw") or {}).get("elo", ""), (ar.get("vision_hw") or {}).get("mode") or "",
             "", "",
@@ -865,7 +878,7 @@ def write_sheet_csv(models: list[dict], result: dict) -> None:
             bmode,
             pin if pin is not None else "", pout if pout is not None else "", pblend,
             m.get("ctx") or "", fx_rate, meta_dates,
-            (ar.get("web_react") or {}).get("elo", ""), (ar.get("web_react") or {}).get("mode") or "",
+            round(ar["web_react"]["elo"], 1) if ar.get("web_react") else "", (ar.get("web_react") or {}).get("mode") or "",
             cv.get("elo") if cv.get("elo") is not None else "",
             cv.get("win_rate") if cv.get("win_rate") is not None else "",
             cv.get("cost") if cv.get("cost") is not None else "",

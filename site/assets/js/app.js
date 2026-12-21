@@ -8,7 +8,7 @@
     ["agent_code", "Агент · код"], ["agent_outcome", "Агент · доведение задачи"],
     ["text", "Общий чат"], ["ru", "Русский язык"], ["math", "Математика"], ["code", "Программирование"],
     ["creative", "Творческие тексты"], ["hard", "Сложные запросы"], ["web", "Сайты и веб-код"],
-    ["web_react", "React и Remotion"], ["vision", "Зрение: фото и схемы"], ["vision_hw", "Домашки по фото"], ["doc", "Документы и PDF"],
+    ["web_react", "React"], ["web_html", "HTML"], ["web_image", "Сайт по картинке"], ["vision", "Зрение: фото и схемы"], ["vision_hw", "Домашки по фото"], ["doc", "Документы и PDF"],
   ];
   const isAgentSec = (s) => typeof s === "string" && s.startsWith("agent");
   const NO_MODE_TEXT = "уровень рассуждения не указан источником";
@@ -39,7 +39,7 @@
   const money = (v) => v == null ? "—" : v >= 10 ? nf(v, 0) : v >= 1 ? nf(v, 2).replace(/,?0+$/, (z) => z.startsWith(",") && z.length > 1 ? "" : z) : nf(v, 2);
   const blended = (m) => m.price ? (3 * m.price.in + m.price.out) / 4 : null;
 
-  let D = null, H = {}, NORM = {};
+  let D = null, H = {}, NORM = {}, board, compare;
 
   // Свежесть: показываем модели, вышедшие за выбранный срок (по умолчанию 12 месяцев; выбор запоминается в браузере).
   const PERIODS = [[30, "1 месяц", "1 мес"], [91, "3 месяца", "3 мес"], [182, "6 месяцев", "6 мес"], [365, "12 месяцев", "12 мес"], [0, "все модели", "все"], [-1, "без даты", "без даты"]];
@@ -69,6 +69,7 @@
     text: (m) => m.arena.text?.elo ?? null, ru: (m) => m.arena.ru?.elo ?? null, math: (m) => m.arena.math?.elo ?? null,
     code: (m) => m.arena.code?.elo ?? null, creative: (m) => m.arena.creative?.elo ?? null, hard: (m) => m.arena.hard?.elo ?? null,
     web: (m) => m.arena.web?.elo ?? null, web_react: (m) => m.arena.web_react?.elo ?? null,
+    web_html: m => m.arena.web_html?.elo ?? null, web_image: m => m.arena.web_image?.elo ?? null,
     vision: (m) => m.arena.vision?.elo ?? null, vision_hw: (m) => m.arena.vision_hw?.elo ?? null,
     doc: (m) => m.arena.doc?.elo ?? null, code_video: (m) => m.code_video?.elo ?? null,
     physics: (m) => m.bench?.physics?.v ?? null, mathx: (m) => m.bench?.mathx?.v ?? null,
@@ -268,6 +269,10 @@
       about: "Человек просит сделать сайт или приложение, видит две готовые страницы и выбирает лучшую. Ближе всего к вопросу «кто лучше оформляет и верстает»." },
     { id: "web_react", g: "people", what: "React и Remotion", unit: "Elo · Arena, webdev-react", kind: "arena", sec: "web_react",
       about: "Слепые сравнения кода на React — на нём работает Remotion, главный движок для кодового рендера Reels, Shorts и интерактивных анимаций." },
+    { id: "web_html", g: "people", what: "HTML", unit: "Elo · Code Arena", kind: "arena", sec: "web_html",
+      about: "Участники вслепую сравнивают страницы, созданные на HTML." },
+    { id: "web_image", g: "people", what: "Сайт по картинке", unit: "Elo · Code Arena", kind: "arena", sec: "web_image",
+      about: "Создание веб-страницы по изображению из запроса." },
     { id: "vision", g: "people", what: "Зрение: фото и схемы", unit: "Elo · Arena, зрение", kind: "arena", sec: "vision",
       about: "Вопросы с картинкой: фото, схемы, графики, скриншоты. Слепой выбор лучшего ответа." },
     { id: "vision_hw", g: "people", what: "Домашки по фото", unit: "Elo · Arena, зрение / homework", kind: "arena", sec: "vision_hw",
@@ -314,7 +319,7 @@
     const modeNote = modeTag(a.mode, true);
     return `<button type="button" class="lead" id="lead-${z.id}" data-z="${z.id}" aria-expanded="${openZ === z.id}" aria-controls="zachet">
       <span class="what">${esc(z.what)}</span>
-      <span class="who-row"><span class="who">${esc(a.m.name)}</span>${modeNote}</span>
+      <span class="who-row">${RatingBoard.mark(a.m)}<span class="who">${esc(a.m.name)}</span>${modeNote}</span>
       <span class="org"><i class="dot" style="background:${color(a.m.org)}"></i>${esc(a.m.org)} ${FLAGS[a.m.cc] || ""}</span>
       <span class="val"><b>${zVal(z, a)}</b><span>${esc(z.unit)}</span></span>
       ${costLine}
@@ -404,11 +409,13 @@
 
   const focusNames = {all:"Все показатели", agent:"Агент и сложная работа", video:"Видео и анимация кодом", photo:"Проверить фото решения", ege:"Оценить работу ЕГЭ", web:"Сделать учебную страницу"};
   const PAIR_PRESETS = [
-    ["claudefable52", "claudeopus55", "Fable 5.2 vs Opus 5.5"],
-    ["claudefable52", "gemini4neon", "Fable 5.2 vs Neon"],
-    ["claudeopus55", "gemini4neon", "Opus 5.5 vs Neon"],
-    ["claudefable52", "gpt62astra", "Fable 5.2 vs GPT-6.2 Astra"],
-    ["claudeopus55", "gpt62astra", "Opus 5.5 vs GPT-6.2 Astra"],
+    ["gpt63astra", "claudefable52", "GPT-6.3 Astra и Fable 5.2"],
+    ["gpt63astra", "gemini4neon", "GPT-6.3 Astra и Neon"],
+    ["claudefable52", "claudeopus55", "Fable 5.2 и Opus 5.5"],
+    ["claudefable52", "gemini4neon", "Fable 5.2 и Neon"],
+    ["claudeopus55", "gemini4neon", "Opus 5.5 и Neon"],
+    ["claudefable52", "gpt62astra", "Fable 5.2 и GPT-6.2 Astra"],
+    ["claudeopus55", "gpt62astra", "Opus 5.5 и GPT-6.2 Astra"],
   ];
   const freshRelease = m => ["epoch","epoch_benchmark"].includes(m.dsrc) ? m.date : null;
   const safeCount = value => /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
@@ -460,7 +467,7 @@
     const fold = value => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
     const searchIndex = new Map(options.map(m=>[m.id,fold(m.name+" "+(m.org || "")+" "+(m.or || ""))]));
     const paramNames = ["a","b"];
-    const defaults = ["claudefable52","gemini4neon"];
+    const defaults = ["gpt63astra","claudefable52"];
     const result = $("#pairResult");
     const variantChoices = new Map();
     for (const [key,value] of params) {
@@ -511,8 +518,9 @@
     searches.forEach((el,i)=>el.addEventListener("input",()=>filterPicker(i)));
 
     function shareURL() {
-      const u = new URL(location.href);
+      const u = new URL(location.protocol === "file:" ? "https://ai.fizmat.guru/" : location.href);
       u.searchParams.set("compare","1");
+      u.searchParams.set("weights",board.shareWeights());
       selects.forEach((s,i) => u.searchParams.set(paramNames[i],s.value));
       if (focus === "all") u.searchParams.delete("focus"); else u.searchParams.set("focus",focus);
       for (const key of [...u.searchParams.keys()]) if (key.startsWith("mode_")) u.searchParams.delete(key);
@@ -531,7 +539,7 @@
     function syncLink(updateAddress = false) {
       const u = shareURL();
       $("#pairPermalink").href = u.href;
-      if (updateAddress) history.replaceState(null,"",u);
+      if (updateAddress && !$("#compare").hidden && location.protocol !== "file:") history.replaceState(null,"",u);
     }
 
     function renderQuote() {
@@ -551,6 +559,7 @@
 
     function renderPair() {
       const pair = selected();
+      board.showPair(pair);
       selects.forEach((select,i) => filterPicker(i,pair[i].id));
       const presets = $("#pairPresets");
       if (presets) {
@@ -619,7 +628,7 @@
           v => "<b>$" + money(v) + "</b>" + (rubApprox(v) ? "<small>" + esc(rubApprox(v).trim()) + "</small>" : ""));
       }
       const topicTests = focus==="all"?TESTS:TESTS.filter(([id])=>focus==="ege"?id==="ege":focus==="photo"?id==="mathx":focus==="agent"?(id==="eci"||id==="facts"):false);
-      const topicArena = focus==="all"?chatSecs:chatSecs.filter(([id])=>focus==="web"?["web","web_react","code"].includes(id):focus==="video"?["web_react","web"].includes(id):focus==="photo"?["vision_hw","vision","math"].includes(id):focus==="agent"?["web","ru"].includes(id):false);
+      const topicArena = focus==="all"?chatSecs:chatSecs.filter(([id])=>focus==="web"?["web","web_react","web_html","web_image","code"].includes(id):focus==="video"?["web_react","web"].includes(id):focus==="photo"?["vision_hw","vision","math"].includes(id):focus==="agent"?["web","ru"].includes(id):false);
       if(topicTests.length){
         group(focus==="ege"?"Пилот Fizmat Hero":"Тесты с проверяемым ответом");
         for(const [id,label] of topicTests) measure(label,id);
@@ -657,6 +666,15 @@
       try { localStorage.setItem("ai-rating-pair",JSON.stringify(selected().map(x=>x.id))); } catch {}
       renderPair(); syncLink(true);
     }
+    compare = (a,b) => {
+      searches.forEach(input=>{input.value="";});
+      variantChoices.clear();
+      filterPicker(0,a); filterPicker(1,b);
+      focus="all";
+      location.hash="compare";
+      route();
+      edited();
+    };
     $("#pairFocus").onclick = event => {
       const button=event.target.closest("button[data-focus]");
       if(!button)return;
@@ -687,8 +705,8 @@
       catch {$("#pairNotice").textContent="Скопируйте адрес ссылки на эту пару.";$("#pairPermalink").focus();}
     };
     renderPair();
-    if(params.get("compare")==="1" && (!url.hash || url.hash==="#compare"))
-      requestAnimationFrame(()=>$("#compare").scrollIntoView({block:"start",behavior:"instant"}));
+    syncLink();
+    window.addEventListener("hashchange",()=>{if(location.hash==="#compare") syncLink();});
   }
 
 
@@ -757,7 +775,7 @@
       const taskCost = a?.cost_p50 != null ? `<span>~$${money(a.cost_p50)} / задача</span>` : "";
       return `<tr>
         <td class="c-n mono muted">${i + 1}</td>
-        <td class="c-m"><div class="mcell"><b>${esc(m.name)}</b><div class="meta"><span><i class="dot" style="background:${color(m.org)}"></i> ${esc(m.org || "—")} ${FLAGS[m.cc] || ""}</span>${
+        <td class="c-m"><div class="mcell"><b>${RatingBoard.mark(m)}${esc(m.name)}</b><div class="meta"><span><i class="dot" style="background:${color(m.org)}"></i> ${esc(m.org || "—")} ${FLAGS[m.cc] || ""}</span>${
           m.open ? '<span class="tag open">открытые веса</span>' : ""}${isNew ? '<span class="tag new">новинка</span>' : ""}${
           taskCost}</div></div></td>
         <td class="c-e r" data-label="${esc("Тесты · " + (TESTNAME[st.tst] || "нет зачётов"))}">${testCell(m)}</td>
@@ -864,7 +882,8 @@
     svg.innerHTML = s;
     const fig = svg.closest(".chart");
     let tip = fig.querySelector(".tip");
-    if (!tip) { tip = document.createElement("div"); tip.className = "tip"; tip.hidden = true; fig.appendChild(tip); }
+    if (!tip) { tip = document.createElement("div"); tip.className = "tip"; fig.appendChild(tip); }
+    tip.hidden = true;
     const byId = new Map(pts.map((p) => [p.m.id, p]));
     const show = (c) => {
       const p = byId.get(c.dataset.id); if (!p) return;
@@ -872,8 +891,10 @@
       tip.hidden = false;
       const fr = fig.getBoundingClientRect(), cr = c.getBoundingClientRect();
       let left = cr.left - fr.left + 12, top = cr.top - fr.top - 10;
-      if (left + 240 > fr.width) left = cr.left - fr.left - 250;
-      tip.style.left = Math.max(6, left) + "px"; tip.style.top = Math.max(6, top) + "px";
+      const width=tip.offsetWidth;
+      if (left + width > fr.width) left = cr.left - fr.left - width - 10;
+      tip.style.left = Math.max(6, Math.min(fr.width-width-8,left)) + "px";
+      tip.style.top = Math.max(6, Math.min(fr.height-tip.offsetHeight-8, top)) + "px";
     };
     svg.onmousemove = (e) => { const c = e.target.closest(".pt"); if (c) show(c); else tip.hidden = true; };
     svg.onmouseleave = () => { tip.hidden = true; };
@@ -920,7 +941,7 @@
       const other = D.models.find((x) => x.name.toLowerCase() === q) || (!exact && D.models.find((x) => x.name.toLowerCase().includes(q)));
       const msg = $("#pinMsg");
       msg.textContent = other && PERIOD && !isFresh(other) ? `${other.name} вышла раньше, чем за ${periodName()}, и скрыта. Выберите срок подлиннее или «все модели».` :
-        other ? `${other.name} нет на этом графике: у модели пока нет ${isAgent ? "замера Agent Arena" : "индекса Epoch"}. Она есть в таблице выше.` : `Не нашёл «${add.value.trim()}». Попробуйте часть названия, например «Neon».`;
+        other ? `${other.name} нет на этом графике: у модели пока нет ${isAgent ? "замера Agent Arena" : "индекса Epoch"}. Она есть в каталоге.` : `Не нашёл «${add.value.trim()}». Попробуйте часть названия, например «Neon».`;
       msg.hidden = false;
     };
     add.addEventListener("change", () => tryAdd(true));
@@ -948,7 +969,7 @@
     const frontOf = (list) => { const f = []; let best = -Infinity; [...list].sort((a, c) => a.x - c.x || c.y - a.y).forEach((p) => { if (p.y > best) { best = p.y; f.push(p); } }); return f; };
     const fewMsg = "За этот период мало моделей с обоими замерами — выберите срок подлиннее";
     if (isAgent) {
-      $("#sc1Title").textContent = "Агентная работа vs обычный чат";
+      $("#sc1Title").textContent = "Агентная работа и обычный чат";
       $("#sc1Desc").textContent = "По горизонтали обычный чат Arena, по вертикали Agent Arena (многошаговые задачи). Выше линии — модели, которые особенно сильны в реальной работе.";
       $("#sc2Title").textContent = "Сила агента и цена одной задачи";
       $("#sc2Desc").textContent = "Медианная стоимость одной агентной задачи в долларах (лог. шкала, Agent Arena). Пунктир — самые выгодные модели: сильнее за эти деньги нет.";
@@ -1051,9 +1072,8 @@
       const timestamp=last ? new Date(last).toLocaleString("ru-RU",{timeZone:"Europe/Moscow",dateStyle:"short",timeStyle:"short"})+" МСК" : "не указана";
       return "<li><b>"+name+"</b> · последняя загрузка "+esc(timestamp)+(count!=null?" · записей "+nf(count):"")+(meta.published?" · публикация "+esc(meta.published):"")+(s[key]?.ok===false?" · из кэша":"")+"</li>";
     });
-    let detail=$("#sourceDates");
-    if(!detail){detail=document.createElement("details");detail.id="sourceDates";detail.className="source-times";$("#status").after(detail);}
-    detail.innerHTML="<summary>Свежесть источников</summary><ul>"+sourceRows.join("")+"</ul>";
+    const detail=$("#sourceDates");
+    detail.innerHTML="<h3>Источники</h3><ul>"+sourceRows.join("")+"</ul>";
     $("#period").innerHTML = `<span class="period-label">Вышли за</span><span class="period-chips" role="group" aria-label="Срок выхода моделей">${
       PERIODS.map(([d, , short]) => `<button type="button" class="chip" data-d="${d}" aria-pressed="${d === PERIOD}">${short}</button>`).join("")
     }</span><span class="period-count"><b>${nf(models().length)}</b> из ${nf(D.models.length)} ${plural(D.models.length, "модели", "моделей", "моделей")}</span>`;
@@ -1061,42 +1081,55 @@
     $("#built").textContent = `данные от ${dayLong(D.built)} ${b.getFullYear()}`;
   }
 
-  // ───────── звёздное небо ─────────
-  function sky() {
-    const c = $("#sky"); if (!c) return;
-    const ctx = c.getContext("2d"); let stars = [], w = 0, h = 0;
-    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const size = () => {
-      const r = c.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
-      w = r.width; h = r.height; c.width = w * dpr; c.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      stars = Array.from({ length: Math.round(w * h / 2600) }, () => ({ x: Math.random() * w, y: Math.random() * h, r: Math.random() * 1.2 + 0.2, p: Math.random() * 6.28, s: 0.4 + Math.random() }));
-    };
-    const draw = (t) => {
-      ctx.clearRect(0, 0, w, h);
-      const g = ctx.createRadialGradient(w * 0.78, h * 0.15, 0, w * 0.78, h * 0.15, Math.max(w, h) * 0.7);
-      g.addColorStop(0, "rgba(58,107,255,.22)"); g.addColorStop(1, "rgba(5,7,15,0)"); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-      for (const s of stars) {
-        const a = reduce ? 0.7 : 0.45 + 0.45 * Math.sin(s.p + t / 900 * s.s);
-        ctx.fillStyle = `rgba(200,215,255,${a})`; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.283); ctx.fill();
-      }
-      if (!reduce) requestAnimationFrame(draw);
-    };
-    size(); addEventListener("resize", size); requestAnimationFrame(draw);
+  // Сохраняем прежние адреса разделов, в том числе ссылки на пары с ?compare=1.
+  function route() {
+    const requested = location.hash.slice(1) || (new URL(location.href).searchParams.get("compare")==="1" ? "compare" : "rating");
+    const sections=[...document.querySelectorAll("main > section")];
+    const view=sections.find(el=>el.id===requested) || $("#rating");
+    for(const section of sections) section.hidden=section!==view;
+    for(const a of document.querySelectorAll(".nav a,.compare-link")) {
+      if(a.hash==="#"+view.id) a.setAttribute("aria-current","page");
+      else a.removeAttribute("aria-current");
+    }
+    $("#menu").setAttribute("aria-expanded","false");
+    $("#nav").classList.remove("show");
+    $("#period").hidden=!["leaders","pick"].includes(view.id);
+    if(view.id==="charts" && D) renderCharts();
+    window.scrollTo({top:0,behavior:"instant"});
   }
+  $("#menu").onclick=()=>{
+    const open=$("#nav").classList.toggle("show");
+    $("#menu").setAttribute("aria-expanded",open);
+  };
+  document.addEventListener("click", event=>{
+    if(event.target.closest("#menu")) return;
+    $("#nav").classList.remove("show");
+    $("#menu").setAttribute("aria-expanded","false");
+  });
+  document.addEventListener("keydown",event=>{
+    if(event.key==="Escape" && $("#nav").classList.contains("show")){
+      $("#menu").click();$("#menu").focus();
+    }
+  });
+  addEventListener("hashchange",route);
+  route();
 
-  // ───────── запуск ─────────
-  sky();
   Promise.all([
     fetch("data/models.json", { cache: "no-cache" }).then((r) => r.json()),
     fetch("data/history.json", { cache: "no-cache" }).then((r) => r.ok ? r.json() : {}).catch(() => ({})),
   ]).then(([d, h]) => {
     D = d; H = h || {};
     CUTOFF = PERIOD > 0 ? new Date(new Date(D.built).getTime() - PERIOD * 864e5).toISOString().slice(0, 10) : "";
-    buildNorm(); identifyGenerations(); updateRankingOptions(); bindPair(); renderStatus(); renderLeaders(); renderTasks(); bindTable(); renderTable(); renderCharts();
+    buildNorm();
+    identifyGenerations();
+    board = RatingBoard.mount(D, {esc, nf, plural, dayLong, coversFamilies, compare:(a,b)=>compare(a,b)});
+    updateRankingOptions(); bindPair(); renderStatus(); renderLeaders(); renderTasks(); bindTable(); renderTable();
+    route();
     let rt; let lastW = innerWidth;
     addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (Math.abs(innerWidth - lastW) > 40) { lastW = innerWidth; renderCharts(); } }, 250); });
   }).catch((e) => {
-    $("#status").innerHTML = `<span class="pill"><i class="stale"></i>Не удалось загрузить данные. Обновите страницу.</span>`;
+    $("#updated").textContent="Не удалось загрузить данные";
+    $("#rankRows").innerHTML='<div class="loading">Ошибка загрузки. <button class="text-button" onclick="location.reload()">Попробовать снова</button></div>';
     console.error(e);
   });
 })();

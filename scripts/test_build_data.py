@@ -1,3 +1,4 @@
+import csv
 import io
 import json
 import tempfile
@@ -108,9 +109,15 @@ class CatalogTest(unittest.TestCase):
                 {"model_name": "Claude Opus 5.5 (Max)", "organization": "anthropic", "license": "proprietary",
                  "rating": 1873.3, "rating_lower": 1859.7, "rating_upper": 1886.8,
                  "vote_count": 3445, "rank": 2, "category": "webdev-react", "leaderboard_publish_date": "2026-11-22"},
+                {"model_name": "Claude Opus 5.5 (Max)", "organization": "anthropic",
+                 "rating": 1780.847123, "vote_count": 750, "rank": 2, "category": "webdev-html",
+                 "leaderboard_publish_date": "2026-11-22"},
+                {"model_name": "Claude Opus 5.5 (Max)", "organization": "anthropic",
+                 "rating": 1764.72, "vote_count": 1800, "rank": 1, "category": "image_to_webdev",
+                 "leaderboard_publish_date": "2026-11-10"},
             ],
         }
-        sections = [("agent", "agent_capability", "overall"), ("vision_hw", "vision", "homework"), ("web_react", "webdev", "webdev-react")]
+        sections = [s for s in build.ARENA_SECTIONS if s[0] in ("agent", "vision_hw", "web_react", "web_html", "web_image")]
         with patch.dict("sys.modules", {"pyarrow": object()}), \
              patch.object(build, "ARENA_SECTIONS", sections), \
              patch.object(build, "_arena_rows_parquet", side_effect=lambda sub: fake_tables[sub]):
@@ -121,6 +128,8 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(arena["sections"]["agent"][1]["cost_p50"], 1.93)
         self.assertEqual(arena["sections"]["vision_hw"][0]["elo"], 1362.8)
         self.assertEqual(arena["sections"]["web_react"][0]["elo"], 1873.3)
+        self.assertEqual(arena["sections"]["web_html"][0]["elo"], 1780.847123)
+        self.assertEqual(arena["section_dates"]["web_image"], "2026-11-10")
 
         designarena = {"models": [
             {"id": "claude-opus-5-5", "elo": 1324.0, "win_rate": 0.728, "battles": 578, "cost": 2.38, "rank": 3},
@@ -142,6 +151,10 @@ class CatalogTest(unittest.TestCase):
                 rows = {row["name"]: row for row in build.merge()["models"]}
             csv_lines = (out / "agent_arena.csv").read_text(encoding="utf-8").splitlines()
             sheet_lines = (out / "sheet_catalog.csv").read_text(encoding="utf-8").splitlines()
+            catalog = json.loads((out / "models.json").read_text(encoding="utf-8"))
+            self.assertEqual(catalog["rating_ids"], [r["id"] for r in csv.DictReader(sheet_lines)])
+            self.assertTrue(all(len(r) == 50 for r in csv.reader(sheet_lines)))
+            self.assertEqual(catalog["sources"]["arena"]["dates"]["web_image"], "2026-11-10")
         opus = rows["Claude Opus 5.5"]
         self.assertNotIn("grogu", rows)
         self.assertEqual(opus["arena"]["agent"]["mode"], "Max")
