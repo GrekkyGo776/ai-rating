@@ -2,18 +2,18 @@
 "use strict";
 const FizmatRating = (() => {
   const groups = [
-    { name: "Агенты", icon: "bot", weight: 30, tests: [
+    { name: "Агенты", icon: "bot", weight: 35, tests: [
       ["agent", "Агент · общий зачёт", 1], ["agent_work", "Рабочие задачи", 1],
       ["agent_code", "Код агента", 1], ["agent_outcome", "Доведение до результата", 1],
     ] },
-    { name: "Код и веб", icon: "code", weight: 20, tests: [
+    { name: "Код и веб", icon: "code", weight: 15, tests: [
       ["web", "Веб-разработка", 1], ["web_react", "React", 1], ["web_html", "HTML", 1],
       ["web_image", "Сайт по картинке", 1], ["code_video", "Видео кодом", 1],
     ] },
-    { name: "Интеллект", icon: "brain", weight: 12, tests: [
+    { name: "Интеллект", icon: "brain", weight: 25, tests: [
       ["aa", "Intelligence Index", 2], ["facts", "Факты · SimpleQA", 1],
     ] },
-    { name: "Общение", icon: "chat", weight: 15, tests: [
+    { name: "Общение", icon: "chat", weight: 10, tests: [
       ["ru", "Русский язык", 2], ["text", "Общий чат", 1],
     ] },
     { name: "Точные науки", icon: "atom", weight: 10, tests: [

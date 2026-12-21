@@ -7,23 +7,23 @@ function evaluate(models, weights=R.defaults, fx={usd_rub:85}) {
 }
 const fake = (id, data={})=>({name:id,id,arena:Object.fromEntries(Object.entries(data).map(([k,elo])=>[k,k==="aa"?{place:elo}:{elo}]))});
 
-test('18 tests, six independently normalized groups and 92 units of weight', () => {
+test('18 tests, six independently normalized groups and 100 units of weight', () => {
   assert.equal(R.tests.length,18);
-  assert.deepEqual(R.defaults,[30,20,12,15,10,5]);
+  assert.deepEqual(R.defaults,[35,15,25,10,10,5]);
   const all=Object.fromEntries(R.tests.map(t=>[t.id,1]));
   const entries=evaluate([fake('a',all),fake('b',all)]);
   const r=entries[0];
-  assert.equal(r.overall.score,50);
+  assert.ok(Math.abs(r.overall.score-50)<1e-12);
   assert.equal(r.overall.count,18);
   assert.equal(r.overall.coverage,1);
-  assert.deepEqual(r.weights,[7.5,7.5,7.5,7.5,4,4,4,4,4,8,4,10,5,3,4,3,2.5,2.5]);
+  assert.deepEqual(r.weights,[8.75,8.75,8.75,8.75,3,3,3,3,3,25*(2/3),25*(1/3),10*(2/3),10*(1/3),3,4,3,2.5,2.5]);
 });
 
 test('ties use average place; zeros are valid, missing and solitary scores do not contribute', () => {
   const rows=evaluate([fake('a',{ru:9,agent:1}),fake('b',{ru:5}),fake('c',{ru:5}),fake('d',{ru:0}),fake('e')]);
   assert.deepEqual(rows.map(e=>e.overall.score),[100,50,50,0,null]);
   assert.equal(rows[0].overall.count,1);
-  assert.equal(rows[0].overall.known,10);
+  assert.ok(Math.abs(rows[0].overall.known-20/3)<1e-12);
   assert.equal(rows[1].parts.find(Boolean).place,2.5);
   assert.equal(R.rank(rows,-1,0).filter(e=>e.rank).length,4);
   assert.deepEqual(rows.map(e=>e.axes[5].score),[null,null,null,null,null]);
@@ -66,10 +66,10 @@ test('all 18 tests have an attributed source, and shares follow custom weights',
   const s=R.sources();
   assert.equal(Object.values(s).reduce((n,t)=>n+t.count,0),18);
   assert.equal(s.aa.count,1);
-  assert.ok(Math.abs(s.aa.share-8/92)<1e-12);
-  assert.equal(s.arena.share,.75);
-  assert.ok(Math.abs(s.epoch.share-11/92)<1e-12);
-  assert.ok(Math.abs(s.designarena.share-4/92)<1e-12);
+  assert.ok(Math.abs(s.aa.share-1/6)<1e-12);
+  assert.ok(Math.abs(s.arena.share-.65)<1e-12);
+  assert.ok(Math.abs(s.epoch.share-23/150)<1e-12);
+  assert.ok(Math.abs(s.designarena.share-.03)<1e-12);
   assert.equal(R.sources([0,0,12,0,0,0]).aa.share,2/3);
   assert.equal(R.sources([0,20,0,0,0,0]).arena.share,.8);
 });

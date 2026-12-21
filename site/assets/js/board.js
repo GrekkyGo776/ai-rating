@@ -69,7 +69,7 @@ const RatingBoard = (() => {
       ${area}<g fill="none" stroke="#ba93ff" stroke-width="2.3" stroke-linecap="round">${edges}</g>${dots}
       <g text-anchor="middle">${labels}</g></svg>`;
   }
-  const storeKey = "fizmat-ranking-1";
+  const storeKey = "fizmat-ranking-2";
   const initial = () => ({view:"ranked", months:"0", org:"", price:"", open:false, min:70, weights:[...defaults]});
   function fromStorage() {
     const f = initial();
