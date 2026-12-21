@@ -142,14 +142,79 @@ const RatingBoard = (() => {
     render();
   }
 
+  const providers = [
+    {id:"arena", name:"Arena", icon:"chat", text:"Агенты, диалоги, математика, зрение и сайты. В разделе «Код и веб» можно сравнить все режимы Code Arena."},
+    {id:"epoch", name:"Epoch AI", icon:"atom", text:"Физика CritPt, математика FrontierMath и проверка фактов SimpleQA Verified. Индекс ECI доступен отдельно в каталоге."},
+    {id:"aa", name:"Artificial Analysis", icon:"brain", text:"Intelligence Index даёт две трети веса в направлении «Интеллект». Сравниваем лучшие режимы моделей по месту в нашей выборке."},
+    {id:"designarena", name:"DesignArena", icon:"code", text:"В тесте Code to Video модели создают ролики с помощью кода. Зрители выбирают лучший результат вслепую."},
+  ];
+
+  function bindSources(data, {esc, nf, plural, dayLong}) {
+    const src = data.sources, aa = src.aa;
+    const fmt = date => date ? new Date(date).toLocaleString("ru-RU",{
+      timeZone:"Europe/Moscow",dateStyle:"short",timeStyle:"short"})+" МСК" : "нет данных";
+    const late = id => id==="aa" ? !aa || Date.now()-Date.parse(aa.published)>36*3600e3 :
+      data.status[id]?.ok===false || data.status[id]?.cached || Date.now()-Date.parse(src[id]?.fetched)>36*3600e3;
+    const info = {
+      arena:"Публикация "+dayLong(src.arena.published),
+      aa:aa ? `Индекс v${aa.version} · ${aa.count} ${plural(aa.count,"модель","модели","моделей")} · ${fmt(aa.published)}` : "Нет данных для расчёта",
+      epoch:"Модели по "+dayLong(src.epoch.latest_model),
+      designarena:"Code to Video",
+    };
+    $("#fxDate").textContent="Курс на "+dayLong(data.fx?.date)+" · "+nf(data.fx?.usd_rub,2)+" ₽ за доллар";
+    $("#routerDate").textContent="Загружено "+fmt(src.openrouter?.fetched);
+    $("#sourceList").innerHTML=providers.map(({id,name,icon:key,text})=>{
+      const url=src[id]?.url || "https://artificialanalysis.ai/";
+      return `<article data-source="${id}">
+        <div class="src-title"><span>${icon(key)}</span><h3><a href="${esc(url)}" target="_blank" rel="noopener">${name} ${icon("external")}</a></h3><button type="button" aria-expanded="false" aria-controls="tests-${id}" aria-label="Тесты и веса · ${name}"></button></div>
+        <p>${text}</p>
+        <div class="src-tests" id="tests-${id}" hidden></div>
+        <div class="src-update"><span>${esc(info[id])}</span><span class="${late(id)?"late":""}">${late(id)?"Есть задержка · ":""}${id==="aa"?"Сверка":"Загрузка"} ${fmt(src[id]?.fetched)}</span></div>
+        </article>`;
+    }).join("");
+    $("#sourceList").onclick=event=>{
+      const button=event.target.closest("button[aria-controls]");
+      if(!button) return;
+      const panel=document.getElementById(button.getAttribute("aria-controls"));
+      panel.hidden=!panel.hidden;
+      button.setAttribute("aria-expanded",String(!panel.hidden));
+    };
+    return weights=>{
+      const metrics=FizmatRating.sources(weights);
+      const sum=weights.reduce((a,b)=>a+b);
+      for(const {id} of providers) {
+        const count=metrics[id].count;
+        $("#sourceList [data-source="+id+"] button").innerHTML=
+          `${count} ${plural(count,"тест","теста","тестов")} ${icon("down")}`;
+        const parts=tests.filter(t=>t.source===id);
+        const share=t=>t.weight*weights[t.group]/sum;
+        const fields=parts.map(t=>`<div>${t.name}<b>${nf(100*share(t),2)}%</b></div>`);
+        if(id==="arena"){
+          const web=parts.filter(t=>t.id.startsWith("web")).reduce((v,t)=>v+share(t),0);
+          fields.push(`<div class="web-share"><a href="#web">Из них Code Arena →</a><b>${nf(web*100,2)}%</b></div>`);
+        }
+        $("#tests-"+id).innerHTML=fields.join("");
+      }
+      const filter = weights.join()!==defaults.join();
+      $("#sourceHint").textContent=(filter?"Показаны ваши веса. ":"Показаны исходные веса. ")+
+        "Если у модели нет замера, его доля распределяется между остальными тестами.";
+      $("#sourceBar").innerHTML=providers.map(s=>`<i data-source="${s.id}" style="width:${metrics[s.id].share*100}%"></i>`).join("");
+      $("#sourceLegend").innerHTML=providers.map(s=>
+        `<span data-source="${s.id}">${s.name}<b>${nf(metrics[s.id].share*100,1)}%</b></span>`).join("");
+    };
+  }
+
   function mount(data, {esc, nf, plural, dayLong, coversFamilies, compare}) {
     bindCodeArena(data,nf,dayLong,esc,plural);
+    const renderSources = bindSources(data,{esc,nf,plural,dayLong});
     const calculate = create(data);
     let filters = fromStorage(), entries = calculate(filters.weights);
     let axis = -1, selected, sort = "score", direction = -1, limit = 12, rows = [], pair = [];
     const labels = [{name:"Общий", icon:"trophy"}, ...groups];
     const stamp = data.built.slice(0,10);
-    const stale = Date.now() - Date.parse(data.built) > 36*3600e3 || Object.values(data.status || {}).some(s => !s.ok || s.cached);
+    const aa = data.sources.aa;
+    const aaLate = !aa || Date.now() - Date.parse(aa.published) > 36*3600e3;
+    const stale = aaLate || Date.now() - Date.parse(data.built) > 36*3600e3 || Object.values(data.status || {}).some(s => !s.ok || s.cached);
     const query = $("#rankQuery");
     const rowBox = $("#rankRows");
     const form = $("#filters");
@@ -178,12 +243,17 @@ const RatingBoard = (() => {
     $("#poolSize").textContent = `В расчёте участвуют ${entries.length} из ${data.models.length} моделей каталога. Берём релизы за 550 дней с данными Arena, ECI или ценой, первые 40 моделей в основных зачётах чата, веба, зрения и ECI, а также участников Agent Arena, теста видео и пилота ЕГЭ. Поиск, срок выхода, разработчик и бюджет скрывают строки, сохраняя баллы и места.`;
     $("#ratingOrg").innerHTML = '<option value="">Все</option>' + [...new Set(entries.map(e=>e.m.org).filter(Boolean))].sort().map(o=>`<option>${esc(o)}</option>`).join("");
     $("#axes").innerHTML = labels.map((g,i) => `<button type="button" data-axis="${i-1}">${icon(g.icon)}${g.name}</button>`).join("");
+    function setAxis(next) {
+      axis = next; sort="score"; direction=-1; limit=12; selected=null;
+      render();
+      $("#axes [aria-pressed=true]").scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
+    }
     $("#axes").onclick = event => {
       const el = event.target.closest("[data-axis]");
       if (!el) return;
-      axis = Number(el.dataset.axis); sort="score"; direction=-1; limit=12; selected=null;
-      render();
-      el.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
+      const next=Number(el.dataset.axis);
+      if (next!==1 && location.hash==="#web") history.replaceState(null,"","#rating");
+      setAxis(next);
     };
     $("#rankHeads").onclick = event => {
       const el=event.target.closest("[data-sort]");
@@ -249,6 +319,13 @@ const RatingBoard = (() => {
         <span>${icon("test")}<b>${axis<0?tests.length:groups[axis].tests.length}</b> ${axis<0?"тестов":plural(groups[axis].tests.length,"тест","теста","тестов")}</span>
         <span>${icon("grid")}<b>${groups.length}</b> направлений</span>`;
       $("#threshold").textContent=filters.min;
+      const activeSources=providers.filter(s=>data.sources[s.id] && tests.some(t=>
+        t.source===s.id && (axis<0 ? filters.weights[t.group]>0 : t.group===axis)));
+      $("#heroSources").innerHTML=activeSources.map(s=>
+        `<span data-source="${s.id}">${s.name}</span>`).join("")+icon("arrow");
+      $("#heroSources").setAttribute("aria-label","Источники · "+activeSources.map(s=>s.name).join(", "));
+      $("#webInfo").hidden=axis!==1;
+      $("#intelligenceInfo").hidden=axis!==2;
       $("#filterCount").hidden=changes()===0;
       $("#filterCount").textContent=changes();
       $("#axes").querySelectorAll("button").forEach(el=>el.setAttribute("aria-pressed",Number(el.dataset.axis)===axis));
@@ -269,6 +346,9 @@ const RatingBoard = (() => {
         return direction * (sort==="name" ? x.localeCompare(y,"ru",{numeric:true}) : x-y);
       });
       const notes=[];
+      if (aaLate && (axis===-1 || axis===2)) notes.push(aa ?
+        "Artificial Analysis задерживается. Используем данные от "+dayLong(aa.published)+"." :
+        "Нет данных Artificial Analysis. Индекс временно исключён из расчёта.");
       if(!shared) notes.push("Без мест. Не у всех актуальных Claude, GPT и Gemini достаточно замеров.");
       if(rows.some(x=>!x.qualifies)) notes.push("Знак ≈ означает предварительный балл при охвате ниже "+filters.min+"%.");
       if(changes() || query.value) notes.push(`Показано ${rows.length} из ${entries.length}. <button class="text-button" data-clear>Сбросить всё</button>`);
@@ -298,15 +378,16 @@ const RatingBoard = (() => {
     function details() {
       const {m,parts,overall,weights} = selected;
       const groupsHTML=groups.map((g,i)=>{
-        const cells=tests.map(({group,id,name},j)=>{
+        const cells=tests.map(({group,id,name,source},j)=>{
           if(group!==i) return "";
           const p=parts[j];
-          const raw=p ? (["facts","physics","mathx"].includes(id)?pct(p.value):nf(p.value,1)) : "—";
+          const raw=!p ? "—" : id==="aa" ? "v"+esc(aa.version) :
+            ["facts","physics","mathx"].includes(id)?pct(p.value):nf(p.value,1);
           const w=p && overall.known ? weights[j]/overall.known : 0;
-          const src=m.arena[id] ? (id.startsWith("agent")?"Agent Arena":id.startsWith("web")?"Code Arena":"Arena") : id==="code_video"?"DesignArena":"Epoch AI";
-          const date=data.sources.arena?.dates?.[id];
-          const link=m.arena[id] ? data.sources.arena.url : id==="code_video"?data.sources.designarena.url:data.sources.epoch.url;
-          return `<div class="test-row"><span>${name}<small>${p?`<a target="_blank" rel="noopener" href="${esc(link)}">${src} ↗</a>${date?" · "+dayLong(date):""}${p.raw.mode?" · "+esc(p.raw.mode):""}`:"Нет замера"}</small></span>
+          const src=id.startsWith("agent")?"Agent Arena":id.startsWith("web")?"Code Arena":providers.find(s=>s.id===source).name;
+          const date=id==="aa"?aa?.published:data.sources.arena?.dates?.[id];
+          const link=data.sources[source]?.url;
+          return `<div class="test-row" data-test="${id}"><span>${name}<small>${p?`<a target="_blank" rel="noopener" href="${esc(link)}">${src} ↗</a>${date?" · "+dayLong(date):""}${p.raw.mode?" · "+esc(p.raw.mode):""}`:"Нет замера"}</small></span>
             <span>${raw}</span><span>${p ? nf(p.place,Number.isInteger(p.place)?0:1)+" / "+p.count:"—"}</span>
             <span>${p?nf(p.score,2):"—"}</span><span>${p?pct(w):"—"}</span><b>${p?nf(p.score*w,2):"—"}</b></div>`;
         }).join("");
@@ -320,7 +401,7 @@ const RatingBoard = (() => {
           <p>${overall.coverage<filters.min/100 || !overall.count ? "Для места в общем рейтинге не хватает данных. ":""}Балл за тест зависит от места. Умножаем его на вес и получаем вклад в общий балл. Показаны веса с учётом пропусков.</p>
           <div class="test-row test-header"><span>Тест</span><span>Замер</span><span>Место</span><span>Балл</span><span>Вес</span><span>Вклад</span></div>
           ${groupsHTML}
-          <p>При равных замерах учитываем среднее место. Значения округлены только для показа. Цена — медиана одной задачи Agent Arena по курсу ЦБ РФ${data.fx?.date?" на "+dayLong(data.fx.date):""}.</p>
+          <p>При равных замерах учитываем среднее место. Для Artificial Analysis указаны версия индекса и место в нашей выборке. Цена — медиана одной задачи Agent Arena по курсу ЦБ РФ${data.fx?.date?" на "+dayLong(data.fx.date):""}.</p>
         </div>
         <div class="modal-actions"><button class="action" data-filters>${icon("sliders")}Веса</button><button class="action primary" data-compare>${icon("compare")}Сравнить модели</button></div>`;
       modal.showModal(); modal.scrollTop=0;
@@ -348,6 +429,7 @@ const RatingBoard = (() => {
     }
     function applySettings(f) {
       filters=f; limit=12;selected=null;
+      renderSources(f.weights);
       try {localStorage.setItem(storeKey,JSON.stringify({weights:f.weights,min:f.min}));} catch {}
       entries=calculate(f.weights);
       render();
@@ -403,7 +485,8 @@ const RatingBoard = (() => {
         </div><p>Сводные баллы по лучшим замерам. ${showCommon?"В строке «Общие тесты» учитываем только замеры, которые есть у обеих моделей. ":""}${items.some(e=>e && e.overall.coverage<filters.min/100)?"≈ — охват ниже "+filters.min+"%. ":""}Выбор режима меняет только таблицу ниже.</p>`;
     }
     render();
-    return {showPair, shareWeights:()=>[...filters.weights, filters.min].join("-")};
+    renderSources(filters.weights);
+    return {showPair, openWeb:()=>setAxis(1), shareWeights:()=>[...filters.weights, filters.min].join("-")};
   }
   return {mount,mark};
 })();

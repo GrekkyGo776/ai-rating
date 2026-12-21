@@ -11,7 +11,7 @@ const FizmatRating = (() => {
       ["web_image", "Сайт по картинке", 1], ["code_video", "Видео кодом", 1],
     ] },
     { name: "Интеллект", icon: "brain", weight: 12, tests: [
-      ["eci", "Индекс Epoch AI", 2], ["facts", "Факты · SimpleQA", 1],
+      ["aa", "Intelligence Index", 2], ["facts", "Факты · SimpleQA", 1],
     ] },
     { name: "Общение", icon: "chat", weight: 15, tests: [
       ["ru", "Русский язык", 2], ["text", "Общий чат", 1],
@@ -25,18 +25,52 @@ const FizmatRating = (() => {
   ];
   const total = a => a.reduce((s, x) => s + x, 0);
   const defaults = groups.map(g => g.weight);
+  const sourceOf = id => id === "aa" ? "aa" : id === "code_video" ? "designarena" :
+    ["physics","mathx","facts"].includes(id) ? "epoch" : "arena";
   const tests = groups.flatMap(({tests}, group) => {
     const sum = total(tests.map(t => t[2]));
-    return tests.map(([id, name, w]) => ({id, name, group, weight: w / sum}));
+    return tests.map(([id, name, w]) => ({id, name, group, weight: w / sum, source: sourceOf(id)}));
   });
 
+  // Вес источника до исключения пропусков конкретной модели.
+  function sources(weights = defaults) {
+    const result = {};
+    for (const t of tests) {
+      const src = result[t.source] ??= {count:0, share:0};
+      src.count++;
+      src.share += t.weight * weights[t.group] / total(weights);
+    }
+    return result;
+  }
+
+  // AA передаёт в интерфейс только порядок в нашей выборке и режимы. Никаких
+  // исходных баллов AA из этого порядка не восстанавливаем.
+  function attachAA(data, snapshot) {
+    const positions = snapshot?.positions;
+    if (snapshot?.source !== "Artificial Analysis" || !positions || typeof positions !== "object"
+        || Array.isArray(positions) || !Number.isFinite(Date.parse(snapshot.as_of))
+        || !Number.isFinite(Date.parse(snapshot.checked)) || !/^\d+(?:\.\d+)*$/.test(snapshot.version)) return false;
+    const size = Object.keys(positions).length;
+    const pool = new Set(data.rating_ids);
+    const matches = data.models.filter(m=>pool.has(m.id) && Object.hasOwn(positions,m.id));
+    if (matches.length < 2 || matches.some(m=>{
+      const row = positions[m.id];
+      return !row || !(row.place >= 1 && row.place <= size) || !Number.isFinite(row.place)
+        || !Number.isInteger(row.place*2) || typeof row.mode !== "string";
+    })) return false;
+    data.sources.aa = {url:"https://artificialanalysis.ai/", version:snapshot.version,
+      count:matches.length, fetched:snapshot.checked, published:snapshot.as_of};
+    for (const m of matches) m.aa = positions[m.id];
+    return true;
+  }
   const sample = (m, id) => m.arena?.[id] ?? m.bench?.[id] ?? m[id];
   // RANK.AVG в порядке убывания. Равные результаты получают среднее место.
   function percentiles(pool, id) {
     const ranked = pool.map(m => {
       const raw = sample(m, id);
-      return {id: m.id, raw, value: raw?.elo ?? raw?.v};
-    }).filter(x => Number.isFinite(x.value)).sort((a,b) => b.value - a.value);
+      return {id: m.id, raw, value: id === "aa" ? raw?.place : raw?.elo ?? raw?.v};
+    }).filter(x => Number.isFinite(x.value))
+      .sort((a,b) => id === "aa" ? a.value - b.value : b.value - a.value);
     const count = ranked.length, scores = new Map();
     if (count < 2) return scores;
     for (let i = 0, j; i < count; i = j) {
@@ -94,6 +128,6 @@ const FizmatRating = (() => {
       pair.every(e=>e.parts[i]) ? p : null), row.weights));
     return shared[0].count ? shared : null;
   }
-  return {groups, tests, create, defaults, rank, comparable};
+  return {groups, tests, create, defaults, rank, comparable, sources, attachAA};
 })();
 if (typeof module !== "undefined") module.exports = FizmatRating;

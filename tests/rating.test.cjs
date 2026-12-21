@@ -5,7 +5,7 @@ const R = require('../site/assets/js/rating');
 function evaluate(models, weights=R.defaults, fx={usd_rub:85}) {
   return R.create({models, rating_ids:models.map(m=>m.id), fx})(weights);
 }
-const fake = (id, data={})=>({name:id,id,arena:Object.fromEntries(Object.entries(data).map(([k,elo])=>[k,{elo}]))});
+const fake = (id, data={})=>({name:id,id,arena:Object.fromEntries(Object.entries(data).map(([k,elo])=>[k,k==="aa"?{place:elo}:{elo}]))});
 
 test('18 tests, six independently normalized groups and 92 units of weight', () => {
   assert.equal(R.tests.length,18);
@@ -60,6 +60,39 @@ test('comparing on shared tests keeps the original percentiles and removes unmat
   assert.deepEqual(shared.map(x=>x.score),[100,50]);
   assert.deepEqual(shared.map(x=>x.count),[1,1]);
   assert.equal(R.comparable([rows[0],undefined]),null);
+});
+
+test('all 18 tests have an attributed source, and shares follow custom weights', () => {
+  const s=R.sources();
+  assert.equal(Object.values(s).reduce((n,t)=>n+t.count,0),18);
+  assert.equal(s.aa.count,1);
+  assert.ok(Math.abs(s.aa.share-8/92)<1e-12);
+  assert.equal(s.arena.share,.75);
+  assert.ok(Math.abs(s.epoch.share-11/92)<1e-12);
+  assert.ok(Math.abs(s.designarena.share-4/92)<1e-12);
+  assert.equal(R.sources([0,0,12,0,0,0]).aa.share,2/3);
+  assert.equal(R.sources([0,20,0,0,0,0]).arena.share,.8);
+});
+
+test('AA uses best-mode places in the current cohort and is never filled with ECI', () => {
+  const models=['a','b','c','d','e'].map(id=>fake(id));
+  models.forEach((m,i)=>{m.eci={v:i*50};});
+  const d={models,rating_ids:models.map(m=>m.id),sources:{}};
+  assert.ok(R.create(d)().every(row=>row.axes[2].score===null));
+  const snapshot={source:"Artificial Analysis",version:"5.1",checked:"2026-12-21T10:20:00+03:00",
+    as_of:"2026-12-21T09:48:00+03:00",positions:{
+      a:{place:1,mode:"Max"}, b:{place:2.5,mode:"High"}, c:{place:2.5,mode:"Low"},
+      old:{place:4,mode:""}, d:{place:5,mode:""},
+    }};
+  assert.equal(R.attachAA(d,null),false);
+  assert.equal(R.attachAA(d,{...snapshot,positions:{a:{place:1,mode:"Max"},b:{place:0,mode:""}}}),false);
+  assert.equal(d.models[0].aa,undefined);
+  assert.equal(R.attachAA(d,snapshot),true);
+  assert.equal(d.sources.aa.count,4);
+  const results=R.create(d)();
+  assert.deepEqual(results.map(e=>e.parts.find(Boolean)?.score??null),[100,50,50,0,null]);
+  assert.ok(Math.abs(results[0].axes[2].score-100)<1e-10);
+  assert.equal(results[0].parts.find(Boolean).raw.mode,"Max");
 });
 
 test('published data are internally consistent for the dashboard', () => {

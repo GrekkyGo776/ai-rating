@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Artificial Analysis after the morning import
+
+[Timer]
+OnCalendar=*-*-* 10:20:00 Europe/Moscow
+Persistent=yes
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

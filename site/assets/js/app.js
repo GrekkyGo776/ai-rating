@@ -1066,8 +1066,13 @@
       pill(s.epoch?.ok !== false, `Epoch: модели по <b>${dayLong(src.epoch?.latest_model)}</b>${s.epoch?.ok === false ? " · не обновился" : ""}`),
       pill(s.openrouter?.ok !== false, `Цены: <b>OpenRouter</b>${s.openrouter?.ok === false ? " · не обновились" : ""}`),
     ].join("");
-    const sources = [["arena","Arena"],["epoch","Epoch"],["openrouter","OpenRouter"],["designarena","DesignArena"],["cbr","ЦБ РФ"]];
-    const sourceRows = sources.filter(([key])=>s[key] || src[key]).map(([key,name])=>{
+    const sources = [["arena","Arena"],["aa","Artificial Analysis"],["epoch","Epoch AI"],["designarena","DesignArena"],["openrouter","OpenRouter"],["cbr","ЦБ РФ"]];
+    const sourceRows = sources.filter(([key])=>key==="aa" || s[key] || src[key]).map(([key,name])=>{
+      if(key==="aa") {
+        if(!src.aa) return "<li><b>Artificial Analysis</b> · нет данных, индекс исключён из расчёта</li>";
+        const time = new Date(src.aa.published).toLocaleString("ru-RU",{timeZone:"Europe/Moscow",dateStyle:"short",timeStyle:"short"});
+        return `<li><b>Artificial Analysis</b> · индекс v${esc(src.aa.version)} от ${esc(time)} МСК · моделей в выборке ${src.aa.count}</li>`;
+      }
       const meta=src[key]||{}, last=s[key]?.fetched || meta.fetched, count=meta.count;
       const timestamp=last ? new Date(last).toLocaleString("ru-RU",{timeZone:"Europe/Moscow",dateStyle:"short",timeStyle:"short"})+" МСК" : "не указана";
       return "<li><b>"+name+"</b> · последняя загрузка "+esc(timestamp)+(count!=null?" · записей "+nf(count):"")+(meta.published?" · публикация "+esc(meta.published):"")+(s[key]?.ok===false?" · из кэша":"")+"</li>";
@@ -1087,8 +1092,9 @@
     const sections=[...document.querySelectorAll("main > section")];
     const view=sections.find(el=>el.id===requested) || $("#rating");
     for(const section of sections) section.hidden=section!==view;
+    if(requested==="web" && board) board.openWeb();
     for(const a of document.querySelectorAll(".nav a,.compare-link")) {
-      if(a.hash==="#"+view.id) a.setAttribute("aria-current","page");
+      if(a.hash==="#"+(view.id==="code"?"rating":view.id)) a.setAttribute("aria-current","page");
       else a.removeAttribute("aria-current");
     }
     $("#menu").setAttribute("aria-expanded","false");
@@ -1117,8 +1123,11 @@
   Promise.all([
     fetch("data/models.json", { cache: "no-cache" }).then((r) => r.json()),
     fetch("data/history.json", { cache: "no-cache" }).then((r) => r.ok ? r.json() : {}).catch(() => ({})),
-  ]).then(([d, h]) => {
+    fetch("data/aa-rank.json", {cache:"no-cache", signal:AbortSignal.timeout?.(6000)})
+      .then(r=>r.ok ? r.json() : null).catch(()=>null),
+  ]).then(([d, h, aa]) => {
     D = d; H = h || {};
+    FizmatRating.attachAA(D, aa);
     CUTOFF = PERIOD > 0 ? new Date(new Date(D.built).getTime() - PERIOD * 864e5).toISOString().slice(0, 10) : "";
     buildNorm();
     identifyGenerations();
