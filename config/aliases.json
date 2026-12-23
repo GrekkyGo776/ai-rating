@@ -11,7 +11,17 @@
     "GPT-4.1 mini (2025-04-14)": "GPT-4.1 mini",
     "GPT-4.1 nano (2025-04-14)": "GPT-4.1 nano",
     "muse-wonder-1.0": "Muse Wonder",
-    "Ergo": "Amazon Ergo"
+    "Ergo": "Amazon Ergo",
+    "Tencent Hy4": "Hy4",
+    "hy4-direct": "Hy4",
+    "hy4-flash-direct": "Hy4 Flash",
+    "Mistral 5 Flash Preview": "Mistral 5 Flash",
+    "Mistral 5 Nano Preview": "Mistral 5 Nano",
+    "Muse Ember 1.0": "Muse Ember",
+    "DeepSeek-V4.1-Flash-20261017": "DeepSeek V4.1 Flash 1017",
+    "DeepSeek V4.1 Flash 1214": "DeepSeek-V4.1-Flash-20261214",
+    "deepseek-v4-1-flash-1214": "DeepSeek-V4.1-Flash-20261214",
+    "Beam 1.0 501B A23B": "Beam 1.0"
   },
   "price_exclusions": {
     "Gemma 2 27B": "Epoch groups both gemma-2-27b and gemma-2-27b-it under this score. The OpenRouter route is instruction-tuned only.",

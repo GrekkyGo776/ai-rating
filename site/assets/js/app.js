@@ -22,7 +22,7 @@
   };
   // Тесты с правильными ответами: колонка «Тесты» в таблице переключается между ними
   const TESTS = [
-    ["eci", "Индекс Epoch", "индекс"], ["physics", "Физика · CritPt", "%"], ["mathx", "Сложная математика · FrontierMath", "%"],
+    ["eci", "Индекс Epoch", "индекс"], ["physics", "Физика · CritPt v2", "%"], ["mathx", "Сложная математика · FrontierMath", "%"],
     ["science", "Наука · GPQA Diamond", "%"], ["facts", "Факты · SimpleQA", "%"], ["ege", "Проверка ЕГЭ · fizmat.guru", "%"],
   ];
   const TESTNAME = Object.fromEntries(TESTS.map(([id, nm]) => [id, nm]));
@@ -144,7 +144,7 @@
     code_video: "DesignArena · видео и анимация кодом", web_react: "Arena · React / Remotion",
     ru: "Arena · русский язык", math: "Arena · математика", eci: "Тесты · Epoch", vision: "Arena · зрение", vision_hw: "Arena · домашки по фото",
     web: "Arena · сайты и веб-код", code: "Arena · программирование", creative: "Arena · творческие тексты", text: "Arena · общий чат",
-    quality: "Качество: тесты и Arena", cheap: "Низкая цена", facts: "Тесты · факты (SimpleQA)", physics: "Тесты · физика (CritPt)",
+    quality: "Качество: тесты и Arena", cheap: "Низкая цена", facts: "Тесты · факты (SimpleQA)", physics: "Тесты · физика (CritPt v2)",
     mathx: "Тесты · сложная математика (FrontierMath)", science: "Тесты · наука (GPQA)", doc: "Arena · документы" };
 
   function taskScore(t, m) {
@@ -251,8 +251,8 @@
       about: "Как часто агент доводит задачу до нужного результата без срыва и ручных доделок (Agent Task Outcome)." },
     { id: "eci", g: "tests", what: "Сильнее всех по тестам", unit: "индекс Epoch", kind: "eci",
       about: "Индекс Epoch AI: сводная оценка по десяткам сложных тестов — математика, код, наука, рассуждения. Больше — сильнее. Единый уровень рассуждения источник для ECI не указывает." },
-    { id: "physics", g: "tests", what: "Физика", unit: "% задач · CritPt", kind: "pct", src: "bench",
-      about: "CritPt: задачи уровня научной работы по физике — от конденсированного состояния до астрофизики, их составили сами исследователи. Это намного сложнее олимпиад. Погрешность источник не публикует, поэтому устойчивость небольших различий по этим данным неизвестна." },
+    { id: "physics", g: "tests", what: "Физика", unit: "% задач · CritPt v2", kind: "pct", src: "bench",
+      about: "CritPt v2: задачи уровня научной работы по физике — от конденсированного состояния до астрофизики, их составили сами исследователи. Это намного сложнее олимпиад. Погрешность источник не публикует, поэтому устойчивость небольших различий по этим данным неизвестна." },
     { id: "mathx", g: "tests", what: "Сложная математика", unit: "% задач · FrontierMath", kind: "pct", src: "bench",
       about: "FrontierMath, уровни 1–3: новые задачи от профессиональных математиков, которых нет в интернете. Ответ проверяется автоматически." },
     { id: "science", g: "tests", what: "Наука", unit: "% верно · GPQA Diamond", kind: "pct", src: "bench",
@@ -410,12 +410,12 @@
   const focusNames = {all:"Все показатели", agent:"Агент и сложная работа", video:"Видео и анимация кодом", photo:"Проверить фото решения", ege:"Оценить работу ЕГЭ", web:"Сделать учебную страницу"};
   const PAIR_PRESETS = [
     ["gpt63astra", "claudefable52", "GPT-6.3 Astra и Fable 5.2"],
+    ["claudeopus56", "gpt63astra", "Opus 5.6 и GPT-6.3 Astra"],
+    ["claudeopus56", "claudefable52", "Opus 5.6 и Fable 5.2"],
+    ["claudeopus56", "claudesonnet56", "Opus 5.6 и Sonnet 5.6"],
+    ["claudesonnet56", "gemini4neon", "Sonnet 5.6 и Neon"],
     ["gpt63astra", "gemini4neon", "GPT-6.3 Astra и Neon"],
-    ["claudefable52", "claudeopus55", "Fable 5.2 и Opus 5.5"],
     ["claudefable52", "gemini4neon", "Fable 5.2 и Neon"],
-    ["claudeopus55", "gemini4neon", "Opus 5.5 и Neon"],
-    ["claudefable52", "gpt62astra", "Fable 5.2 и GPT-6.2 Astra"],
-    ["claudeopus55", "gpt62astra", "Opus 5.5 и GPT-6.2 Astra"],
   ];
   const freshRelease = m => ["epoch","epoch_benchmark"].includes(m.dsrc) ? m.date : null;
   const safeCount = value => /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null;

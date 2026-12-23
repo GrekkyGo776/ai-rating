@@ -10,6 +10,8 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import time
+import urllib.error
 import urllib.request
 from zoneinfo import ZoneInfo
 
@@ -28,20 +30,34 @@ def key(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name)
 
 
-def download(credential: Path) -> str:
+def download(credential: Path, *, tries: int = 4, sleep=time.sleep) -> str:
     doc, gid = credential.read_text().split()
     if not re.fullmatch(r"[a-zA-Z0-9_-]{20,100}", doc) or not gid.isdecimal():
         raise ValueError("source")
     url = (f"https://docs.google.com/spreadsheets/d/{doc}/export?"
            f"format=csv&gid={gid}&range=A3:C300")
     req = urllib.request.Request(url, headers={"User-Agent": "fizmat.guru/1.0"})
-    with urllib.request.urlopen(req, timeout=30) as response:
-        if response.headers.get_content_type() != "text/csv":
-            raise ValueError("format")
-        contents = response.read(256_001)
-    if len(contents) > 256_000:
-        raise ValueError("size")
-    return contents.decode("utf-8-sig")
+    last: Exception | None = None
+    for attempt in range(max(1, tries)):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as response:
+                if response.headers.get_content_type() != "text/csv":
+                    raise ValueError("format")
+                contents = response.read(256_001)
+            if len(contents) > 256_000:
+                raise ValueError("size")
+            return contents.decode("utf-8-sig")
+        except urllib.error.HTTPError as exc:
+            last = exc
+            if exc.code not in (429, 500, 502, 503, 504) or attempt + 1 >= tries:
+                raise
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            last = exc
+            if attempt + 1 >= tries:
+                raise
+        sleep(3 * (attempt + 1))
+    assert last is not None
+    raise last
 
 
 def make_snapshot(text: str, catalog: list[dict], now: dt.datetime) -> dict:
@@ -71,7 +87,7 @@ def make_snapshot(text: str, catalog: list[dict], now: dt.datetime) -> dict:
             best[model] = (score, mode)
     matches = []
     for model in catalog:
-        keys = (key(model["name"]), key(model["org"] + " " + model["name"]))
+        keys = (key(model["id"]), key(model["name"]), key(model["org"] + " " + model["name"]))
         hit = max((best[k] for k in keys if k in best), key=lambda item: item[0], default=None)
         if hit:
             matches.append((model["id"], *hit))

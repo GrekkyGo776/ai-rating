@@ -144,7 +144,7 @@ const RatingBoard = (() => {
 
   const providers = [
     {id:"arena", name:"Arena", icon:"chat", text:"Агенты, диалоги, математика, зрение и сайты. В разделе «Код и веб» можно сравнить все режимы Code Arena."},
-    {id:"epoch", name:"Epoch AI", icon:"atom", text:"Физика CritPt, математика FrontierMath и проверка фактов SimpleQA Verified. Индекс ECI доступен отдельно в каталоге."},
+    {id:"epoch", name:"Epoch AI", icon:"atom", text:"Физика CritPt v2, математика FrontierMath и проверка фактов SimpleQA Verified. Индекс ECI доступен отдельно в каталоге."},
     {id:"aa", name:"Artificial Analysis", icon:"brain", text:"Intelligence Index даёт две трети веса в направлении «Интеллект». Сравниваем лучшие режимы моделей по месту в нашей выборке."},
     {id:"designarena", name:"DesignArena", icon:"code", text:"В тесте Code to Video модели создают ролики с помощью кода. Зрители выбирают лучший результат вслепую."},
   ];

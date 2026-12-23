@@ -3,6 +3,8 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+import urllib.error
+from unittest.mock import patch
 
 from scripts import aa_rank as aa
 
@@ -56,3 +58,21 @@ class AARankTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     aa.save({**data, **update}, file)
                 self.assertEqual(json.loads(file.read_text()), data)
+
+    def test_download_retries_transient_http_errors(self):
+        class _Resp:
+            headers = type("H", (), {"get_content_type": lambda self: "text/csv"})()
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, n): return "ok".encode("utf-8")
+
+        with tempfile.TemporaryDirectory() as folder:
+            cred = Path(folder) / "source"
+            cred.write_text("a" * 30 + " 12345\n", encoding="utf-8")
+            sleeps = []
+            err = urllib.error.HTTPError("https://docs.google.com/x", 503, "Unavailable", {}, None)
+            with patch.object(aa.urllib.request, "urlopen", side_effect=[err, _Resp()]) as mocked:
+                body = aa.download(cred, tries=3, sleep=sleeps.append)
+        self.assertEqual(body, "ok")
+        self.assertEqual(mocked.call_count, 2)
+        self.assertEqual(sleeps, [3])

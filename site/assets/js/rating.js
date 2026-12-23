@@ -17,7 +17,7 @@ const FizmatRating = (() => {
       ["ru", "Русский язык", 2], ["text", "Общий чат", 1],
     ] },
     { name: "Точные науки", icon: "atom", weight: 10, tests: [
-      ["math", "Математика · Arena", 3], ["physics", "Физика · CritPt", 4], ["mathx", "FrontierMath", 3],
+      ["math", "Математика · Arena", 3], ["physics", "Физика · CritPt v2", 4], ["mathx", "FrontierMath", 3],
     ] },
     { name: "Зрение", icon: "eye", weight: 5, tests: [
       ["vision", "Фото и схемы", 1], ["vision_hw", "Задачи по фото", 1],

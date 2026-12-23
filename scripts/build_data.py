@@ -213,7 +213,7 @@ def fetch_epoch() -> dict:
 
 # Отдельные тесты Epoch: (id на сайте, файл в архиве, колонка с баллом). Балл — доля от 0 до 1.
 EPOCH_BENCH = [
-    ("physics", "critpt_external.csv", "Accuracy"),                          # CritPt: исследовательская физика
+    ("physics", "critpt_v2_external.csv", "Accuracy"),                       # CritPt v2: исследовательская физика
     ("mathx", "frontiermath_tiers_1_3_v2.csv", "Best score (across scorers)"),  # FrontierMath, уровни 1–3
     ("science", "gpqa_diamond.csv", "Best score (across scorers)"),          # GPQA Diamond: наука
     ("facts", "simpleqa_verified.csv", "Best score (across scorers)"),       # SimpleQA Verified: точность фактов
@@ -500,10 +500,12 @@ ORG_NAMES = {
     "anthropic": "Anthropic", "meta": "Meta", "meta ai": "Meta", "xai": "xAI", "spacexai": "xAI",
     "deepseek": "DeepSeek", "deepseek,peking university": "DeepSeek", "alibaba": "Alibaba", "moonshot": "Moonshot AI",
     "moonshot ai": "Moonshot AI", "kimi": "Moonshot AI", "z.ai (zhipu ai)": "Z.ai", "zhipu": "Z.ai", "zai": "Z.ai",
-    "z.ai": "Z.ai", "z ai": "Z.ai", "mistral": "Mistral", "mistral ai": "Mistral", "minimax": "MiniMax", "nvidia": "NVIDIA",
-    "xiaomi": "Xiaomi", "tencent": "Tencent", "amazon": "Amazon", "microsoft": "Microsoft", "cohere": "Cohere",
-    "ibm": "IBM", "stepfun": "StepFun", "bytedance": "ByteDance", "baidu": "Baidu", "inclusionai": "InclusionAI",
-    "ant group": "InclusionAI", "thinking machines": "Thinking Machines", "thinky": "Thinking Machines", "allenai": "Ai2", "ai2": "Ai2",
+    "z.ai": "Z.ai", "z ai": "Z.ai", "mistral": "Mistral", "mistral ai": "Mistral", "mistral ai,nvidia": "Mistral",
+    "minimax": "MiniMax", "nvidia": "NVIDIA", "xiaomi": "Xiaomi", "xiaomi corp": "Xiaomi", "tencent": "Tencent",
+    "amazon": "Amazon", "microsoft": "Microsoft", "microsoft-ai": "Microsoft", "cohere": "Cohere",
+    "cohere,cohere labs (formerly cohere for ai)": "Cohere", "ibm": "IBM", "stepfun": "StepFun",
+    "bytedance": "ByteDance", "baidu": "Baidu", "inclusionai": "InclusionAI", "ant group": "InclusionAI",
+    "thinking machines": "Thinking Machines", "thinky": "Thinking Machines", "allenai": "Ai2", "ai2": "Ai2",
 }
 ORG_COUNTRY = {
     "OpenAI": "us", "Google": "us", "Anthropic": "us", "Meta": "us", "xAI": "us", "NVIDIA": "us", "Amazon": "us",
@@ -522,17 +524,29 @@ def org_name(raw: str) -> str:
     return ORG_NAMES.get(raw.lower(), raw[:1].upper() + raw[1:] if raw else "")
 
 
-def key(name: str) -> str:
-    """Ключ сведения: нормализованное имя с учётом ручных пар из config/aliases.json."""
-    global _ALIAS
+def _load_aliases() -> tuple[dict[str, str], dict[str, str]]:
+    global _ALIAS, _ALIAS_NAME
     if _ALIAS is None:
         pairs = json.loads(ALIASES.read_text(encoding="utf-8")).get("pairs", {}) if ALIASES.exists() else {}
         _ALIAS = {norm(k): norm(v) for k, v in pairs.items()}
+        _ALIAS_NAME = {norm(k): v for k, v in pairs.items()}
+    return _ALIAS, _ALIAS_NAME
+
+
+def canonical_name(name: str) -> str:
+    _, names = _load_aliases()
+    return names.get(norm(name), name)
+
+
+def key(name: str) -> str:
+    """Ключ сведения: нормализованное имя с учётом ручных пар из config/aliases.json."""
+    aliases, _ = _load_aliases()
     n = norm(name)
-    return _ALIAS.get(n, n)
+    return aliases.get(n, n)
 
 
 _ALIAS: dict | None = None
+_ALIAS_NAME: dict | None = None
 
 
 def version_date(name: str) -> str | None:
@@ -601,7 +615,7 @@ def merge(status: dict | None = None) -> dict:
                 sample["tokens_p50"] = r["tokens_p50"]
             add_measurement(m["arena"], sid, sample, "elo")
             if "aname" not in m or sid == "text" and m["arena"][sid]["source_label"] == r["name"]:
-                m["aname"] = base
+                m["aname"] = canonical_name(base)
             m.setdefault("org", org_name(r["org"]))
             if r["license"]:
                 m.setdefault("open", r["license"].lower() != "proprietary")
@@ -614,7 +628,7 @@ def merge(status: dict | None = None) -> dict:
                         "interval_type": "bayesian_90"}, "v")
         if m["eci"]["source_label"] != e["name"]:
             continue
-        m["ename"] = name
+        m["ename"] = canonical_name(name)
         if e["org"]:
             m["org"] = org_name(e["org"].split(",")[0]) if "," in e["org"] and "google" not in e["org"].lower() else org_name(e["org"])
         if e["country"]:
@@ -628,7 +642,7 @@ def merge(status: dict | None = None) -> dict:
         for r in rows:
             name, mode = bench_identity(r["name"])
             m = get(key(name))
-            m.setdefault("bname", name)
+            m.setdefault("bname", canonical_name(name))
             if r.get("org") and not m.get("org"):
                 m["org"] = org_name(r["org"])
             if r.get("country") and not m.get("cc"):
