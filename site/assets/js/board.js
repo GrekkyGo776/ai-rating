@@ -149,12 +149,13 @@ const RatingBoard = (() => {
     {id:"designarena", name:"DesignArena", icon:"code", text:"В тесте Code to Video модели создают ролики с помощью кода. Зрители выбирают лучший результат вслепую."},
   ];
 
+  const STALE_MS = 84 * 3600e3;
   function bindSources(data, {esc, nf, plural, dayLong}) {
     const src = data.sources, aa = src.aa;
     const fmt = date => date ? new Date(date).toLocaleString("ru-RU",{
       timeZone:"Europe/Moscow",dateStyle:"short",timeStyle:"short"})+" МСК" : "нет данных";
-    const late = id => id==="aa" ? !aa || Date.now()-Date.parse(aa.published)>36*3600e3 :
-      data.status[id]?.ok===false || data.status[id]?.cached || Date.now()-Date.parse(src[id]?.fetched)>36*3600e3;
+    const late = id => id==="aa" ? !aa || Date.now()-Date.parse(aa.published)>STALE_MS :
+      data.status[id]?.ok===false || data.status[id]?.cached || Date.now()-Date.parse(src[id]?.fetched)>STALE_MS;
     const info = {
       arena:"Публикация "+dayLong(src.arena.published),
       aa:aa ? `Индекс v${aa.version} · ${aa.count} ${plural(aa.count,"модель","модели","моделей")} · ${fmt(aa.published)}` : "Нет данных для расчёта",
@@ -213,8 +214,8 @@ const RatingBoard = (() => {
     const labels = [{name:"Общий", icon:"trophy"}, ...groups];
     const stamp = data.built.slice(0,10);
     const aa = data.sources.aa;
-    const aaLate = !aa || Date.now() - Date.parse(aa.published) > 36*3600e3;
-    const stale = aaLate || Date.now() - Date.parse(data.built) > 36*3600e3 || Object.values(data.status || {}).some(s => !s.ok || s.cached);
+    const aaLate = !aa || Date.now() - Date.parse(aa.published) > STALE_MS;
+    const stale = aaLate || Date.now() - Date.parse(data.built) > STALE_MS || Object.values(data.status || {}).some(s => !s.ok || s.cached);
     const query = $("#rankQuery");
     const rowBox = $("#rankRows");
     const incomingBox = $("#incoming");
