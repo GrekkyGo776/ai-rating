@@ -1,7 +1,7 @@
 /* Интерфейс сводного рейтинга и карточки двух моделей. */
 "use strict";
 const RatingBoard = (() => {
-  const {groups, tests, defaults, rank, create} = FizmatRating;
+  const {groups, tests, defaults, rank, create, missing} = FizmatRating;
   const $ = selector => document.querySelector(selector);
   const svg = {
     compare: 'M4 7h16l-4-4m4 14H4l4 4',
@@ -209,7 +209,7 @@ const RatingBoard = (() => {
     const renderSources = bindSources(data,{esc,nf,plural,dayLong});
     const calculate = create(data);
     let filters = fromStorage(), entries = calculate(filters.weights);
-    let axis = -1, selected, sort = "score", direction = -1, limit = 12, rows = [], pair = [];
+    let axis = -1, selected, sort = "score", direction = -1, limit = 12, rows = [], incoming = [], incomingAll = false, pair = [];
     const labels = [{name:"Общий", icon:"trophy"}, ...groups];
     const stamp = data.built.slice(0,10);
     const aa = data.sources.aa;
@@ -217,6 +217,9 @@ const RatingBoard = (() => {
     const stale = aaLate || Date.now() - Date.parse(data.built) > 36*3600e3 || Object.values(data.status || {}).some(s => !s.ok || s.cached);
     const query = $("#rankQuery");
     const rowBox = $("#rankRows");
+    const incomingBox = $("#incoming");
+    const incomingList = $("#incomingList");
+    const incomingToggle = $("#incomingToggle");
     const form = $("#filters");
     const mobile = matchMedia("(max-width: 900px)");
     const settings = $("#filtersDialog");
@@ -228,6 +231,7 @@ const RatingBoard = (() => {
     const cost = row => row.price == null ? "—" : nf(row.price)+" ₽";
     const reference = row => row.relative == null ? "" : nf(row.relative,2)+"×";
     const summarize = row => row.score == null ? "—" : nf(row.score,2);
+    const joinList = items => items.length < 3 ? items.join(" и ") : items.join(", ");
     const axisName = () => axis < 0 ? "Общий рейтинг" : groups[axis].name;
     const actions = () => `<div class="profile-actions"><button class="action primary" data-details>Разбор по тестам ${icon("arrow")}</button><button class="action" data-compare>${icon("compare")}Сравнить</button></div>`;
     document.querySelectorAll("[data-icon]").forEach(el=>{el.innerHTML=icon(el.dataset.icon);});
@@ -244,7 +248,7 @@ const RatingBoard = (() => {
     $("#ratingOrg").innerHTML = '<option value="">Все</option>' + [...new Set(entries.map(e=>e.m.org).filter(Boolean))].sort().map(o=>`<option>${esc(o)}</option>`).join("");
     $("#axes").innerHTML = labels.map((g,i) => `<button type="button" data-axis="${i-1}">${icon(g.icon)}${g.name}</button>`).join("");
     function setAxis(next) {
-      axis = next; sort="score"; direction=-1; limit=12; selected=null;
+      axis = next; sort="score"; direction=-1; limit=12; incomingAll=false; selected=null;
       render();
       $("#axes [aria-pressed=true]").scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
     }
@@ -286,6 +290,23 @@ const RatingBoard = (() => {
         <span class="coverage-cell" title="${r.count} из ${r.possible} тестов"><i style="--arc:${r.coverage*360}deg"></i>${pct(r.coverage)}</span>
         <span class="cost-cell" title="Медиана Agent Arena${row.relative!=null?" · "+reference(row)+" от Opus 5.5":""}">${cost(row)}</span>
         ${icon("right")}</button>`;
+    }
+    function incomingCardHTML(row) {
+      const {result:r, m} = row;
+      const miss = missing(row, axis);
+      const wait = miss.length ? "Ждёт " + joinList(miss) : "Мало замеров";
+      const label = `${esc(m.name)}, предварительный балл ${summarize(r)}, охват ${pct(r.coverage)}, ${esc(wait)}`;
+      return `<button type="button" class="incoming-card" data-model="${esc(m.id)}" aria-label="${label}" aria-pressed="${row===selected}">
+        <span class="incoming-top">
+          ${mark(m)}
+          <span class="incoming-name"><b>${esc(m.name)}</b><small>${esc(m.org || "—")}${m.date ? " · " + dayLong(m.date) : ""}</small></span>
+          <b class="incoming-score">≈${summarize(r)}</b>
+        </span>
+        <span class="incoming-meta">
+          <span class="incoming-cov" title="${r.count} из ${r.possible} тестов"><i style="--arc:${r.coverage*360}deg"></i>${pct(r.coverage)} · ${r.count}/${r.possible}</span>
+          <span class="incoming-wait" title="${esc(wait)}">${esc(wait)}</span>
+        </span>
+      </button>`;
     }
     function showProfile() {
       const side = $("#side");
@@ -333,12 +354,19 @@ const RatingBoard = (() => {
         el.dataset.dir=el.dataset.sort===sort ? (direction<0?"desc":"asc") : "";
       });
       const q=normal(query.value);
-      rows = all.filter(r => (!q || normal(r.m.name+" "+r.m.org).includes(q))
-        && (!filters.org || filters.org === r.m.org)
+      const matchCommon = r => (!filters.org || filters.org === r.m.org)
         && (!filters.open || r.m.open)
         && (filters.price==="" || r.price!=null && r.price<=Number(filters.price))
-        && within(r.m,filters.months,stamp)
+        && within(r.m,filters.months,stamp);
+      rows = all.filter(r => (!q || normal(r.m.name+" "+r.m.org).includes(q))
+        && matchCommon(r)
         && (filters.view==="all" || (filters.view==="low" ? !r.qualifies : r.qualifies || q)));
+      incoming = filters.view==="ranked" && !q && filters.min > 0
+        ? all.filter(r => !r.qualifies && r.result.count > 0
+            && ["epoch","epoch_benchmark"].includes(r.m.dsrc) && within(r.m,"1",stamp) && matchCommon(r))
+          .sort((a,b) => b.result.score - a.result.score || b.m.date.localeCompare(a.m.date)
+            || b.result.coverage - a.result.coverage || a.m.name.localeCompare(b.m.name,"ru"))
+        : [];
       const valueOf = r=>sort==="name" ? r.m.name : sort==="price" ? r.price : r.result[sort];
       if (sort!=="score" || direction!==-1) rows.sort((a,b)=>{
         const x=valueOf(a), y=valueOf(b);
@@ -354,25 +382,49 @@ const RatingBoard = (() => {
       if(changes() || query.value) notes.push(`Показано ${rows.length} из ${entries.length}. <button class="text-button" data-clear>Сбросить всё</button>`);
       $("#rankNote").innerHTML=notes.join(" ");
       const page=rows.slice(0,limit);
-      selected=page.find(r=>r.m.id===selected?.m.id)||page[0];
+      const shownIncoming = incomingAll ? incoming : incoming.slice(0, 3);
+      selected=page.find(r=>r.m.id===selected?.m.id)
+        || shownIncoming.find(r=>r.m.id===selected?.m.id)
+        || page[0]
+        || shownIncoming[0];
+      incomingBox.hidden = !incoming.length;
+      if (incoming.length) {
+        $("#incomingSub").textContent = "Релизы за месяц · охват ниже " + filters.min + "%";
+        incomingToggle.hidden = incoming.length <= 3;
+        incomingToggle.textContent = incomingAll ? "Свернуть" : "Ещё " + (incoming.length - 3);
+        incomingToggle.setAttribute("aria-expanded", String(incomingAll));
+        incomingList.innerHTML = shownIncoming.map(incomingCardHTML).join("");
+      } else {
+        incomingList.replaceChildren();
+      }
       rowBox.innerHTML=page.map(rowHTML).join("") || `<div class="empty">По вашему запросу ничего не нашлось.<br><button class="text-button" data-clear>Сбросить фильтры</button> · <a href="#table" data-catalog>Искать в полном каталоге</a></div>`;
       const more=$("#rankMore");
       more.hidden=rows.length<=limit;
       more.innerHTML=`Показать ещё ${Math.min(20,Math.max(0,rows.length-limit))} ${icon("down")}`;
       showProfile();
     }
-    rowBox.addEventListener("click",event=>{
-      const el=event.target.closest("[data-model]");
-      if(!el)return;
-      const next=rows.find(r=>r.m.id===el.dataset.model);
-      const repeat=selected===next;
-      selected=next;
+    function selectModel(next, el) {
+      if (!next) return;
+      const repeat = selected === next;
+      selected = next;
       rowBox.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed","false");
+      incomingList.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed","false");
       el.setAttribute("aria-pressed","true");
       showProfile();
       if(mobile.matches) {card.showModal();card.scrollTop=0;}
       else if(repeat) details();
+    }
+    rowBox.addEventListener("click",event=>{
+      const el=event.target.closest("[data-model]");
+      if(!el)return;
+      selectModel(rows.find(r=>r.m.id===el.dataset.model), el);
     });
+    incomingList.addEventListener("click",event=>{
+      const el=event.target.closest("[data-model]");
+      if(!el)return;
+      selectModel(incoming.find(r=>r.m.id===el.dataset.model), el);
+    });
+    incomingToggle.onclick=()=>{incomingAll=!incomingAll;render();};
     mobile.addEventListener("change",showProfile);
 
     function details() {
@@ -428,7 +480,7 @@ const RatingBoard = (() => {
       fillFilters(filters);settings.showModal();settings.scrollTop=0;
     }
     function applySettings(f) {
-      filters=f; limit=12;selected=null;
+      filters=f; limit=12; incomingAll=false; selected=null;
       renderSources(f.weights);
       try {localStorage.setItem(storeKey,JSON.stringify({weights:f.weights,min:f.min}));} catch {}
       entries=calculate(f.weights);

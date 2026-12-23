@@ -128,6 +128,48 @@ const FizmatRating = (() => {
       pair.every(e=>e.parts[i]) ? p : null), row.weights));
     return shared[0].count ? shared : null;
   }
-  return {groups, tests, create, defaults, rank, comparable, sources, attachAA};
+  const shortTestNames = {
+    agent:"Агент", agent_work:"Работа", agent_code:"Код агента", agent_outcome:"Результат",
+    web:"WebDev", web_react:"React", web_html:"HTML", web_image:"Сайт по фото", code_video:"Видео кодом",
+    aa:"Artificial Analysis", facts:"SimpleQA", ru:"Русский", text:"Общий чат",
+    math:"Математика Arena", physics:"CritPt v2", mathx:"FrontierMath", vision:"Фото и схемы", vision_hw:"Задачи по фото",
+  };
+  // Краткий список наиболее весомых недостающих источников или направлений.
+  function missing(entry, axis = -1) {
+    if (!entry) return [];
+    if (axis >= 0) {
+      return tests.map((t, i) => ({t, i}))
+        .filter(({t, i}) => t.group === axis && !entry.parts[i])
+        .sort((a, b) => b.t.weight - a.t.weight)
+        .slice(0, 3)
+        .map(({t}) => shortTestNames[t.id] || t.name);
+    }
+    const items = [];
+    const arenaActive = tests.map((t, i) => ({t, i})).filter(({t, i}) => t.source === "arena" && entry.weights[i] > 0);
+    const noArena = arenaActive.length > 0 && arenaActive.every(({i}) => !entry.parts[i]);
+    if (noArena) items.push({label: "Arena", weight: arenaActive.reduce((s, {i}) => s + entry.weights[i], 0)});
+    const skippedGroups = new Set();
+    if (!noArena) {
+      groups.forEach((g, gi) => {
+        const gTests = tests.map((t, i) => ({t, i})).filter(({t, i}) => t.group === gi && entry.weights[i] > 0);
+        if (!gTests.length || !gTests.some(({t}) => t.source === "arena")) return;
+        if (gTests.every(({i}) => !entry.parts[i])) {
+          skippedGroups.add(gi);
+          items.push({label: g.name, weight: gTests.reduce((s, {i}) => s + entry.weights[i], 0)});
+        }
+      });
+    }
+    tests.forEach((t, i) => {
+      if (!entry.weights[i] || entry.parts[i]) return;
+      if (noArena && t.source === "arena") return;
+      if (skippedGroups.has(t.group)) return;
+      items.push({label: t.id === "aa" ? "AA" : (shortTestNames[t.id] || t.name), weight: entry.weights[i]});
+    });
+    items.sort((a, b) => b.weight - a.weight);
+    const totalMissing = items.reduce((s, x) => s + x.weight, 0);
+    const picked = items.filter((x, idx) => idx === 0 || x.weight >= totalMissing * 0.12).slice(0, 3).map(x => x.label);
+    return picked.length === 1 && picked[0] === "AA" ? ["Artificial Analysis"] : picked;
+  }
+  return {groups, tests, create, defaults, rank, comparable, sources, attachAA, missing};
 })();
 if (typeof module !== "undefined") module.exports = FizmatRating;

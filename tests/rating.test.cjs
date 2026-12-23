@@ -110,3 +110,22 @@ test('published data are internally consistent for the dashboard', () => {
   }
   assert.ok(pair.length===2 && pair[0].overall.score>=pair[1].overall.score);
 });
+
+test('missing() summarizes absent sources and directions cleanly for overall and axes', () => {
+  const full = Object.fromEntries(R.tests.map(t => [t.id, t.id === "aa" ? 2 : 1000]));
+  const models = [
+    fake('opus', {aa: 1, facts: 0.89, physics: 0.85}),
+    fake('ada', {facts: 0.79, mathx: 0.9}),
+    fake('sonnet', {agent: 1346, agent_work: 1334, agent_code: 1391, agent_outcome: 1402, aa: 4.5, facts: 0.72, physics: 0.81}),
+    fake('base', full),
+    fake('base2', full),
+  ];
+  const rows = evaluate(models);
+  const byId = Object.fromEntries(rows.map(r => [r.m.id, r]));
+  assert.deepEqual(R.missing(byId.opus, -1), ['Arena']);
+  assert.deepEqual(R.missing(byId.ada, -1), ['Arena', 'AA']);
+  assert.deepEqual(R.missing(byId.sonnet, -1), ['Код и веб', 'Общение', 'Зрение']);
+  assert.deepEqual(R.missing(byId.opus, 4), ['Математика Arena', 'FrontierMath']);
+  assert.deepEqual(R.missing(byId.ada, 2), ['Artificial Analysis']);
+  assert.deepEqual(R.missing(byId.base, -1), []);
+});

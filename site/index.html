@@ -23,7 +23,7 @@
 <link rel="icon" href="favicon.svg?v=2" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/golos-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/css/main.css?v=14">
-<link rel="stylesheet" href="assets/css/board.css?v=2">
+<link rel="stylesheet" href="assets/css/board.css?v=3">
 <link rel="preload" href="assets/img/flux.webp" as="image">
 <script defer src="https://hero.fizmat.guru/pulse.js" data-site="ai-rating"></script>
 </head>
@@ -69,6 +69,16 @@
         <button class="icon-button" id="closeSearch" aria-label="Закрыть поиск"><span data-icon="close"></span></button>
       </div>
       <div id="rankNote" role="status"></div>
+      <section id="incoming" class="incoming" aria-labelledby="incomingTitle" hidden>
+        <div class="incoming-head">
+          <div class="incoming-title">
+            <h2 id="incomingTitle">Свежие модели на подходе</h2>
+            <span id="incomingSub"></span>
+          </div>
+          <button type="button" class="text-button" id="incomingToggle" hidden></button>
+        </div>
+        <div class="incoming-list" id="incomingList"></div>
+      </section>
       <div class="board-grid">
         <div class="ranking">
           <div class="r-grid r-head" id="rankHeads">
@@ -303,8 +313,8 @@
   <div>Значки моделей — <a href="https://github.com/lobehub/lobe-icons">Lobe Icons</a> (MIT) · <a href="https://fizmat.guru">fizmat.guru</a> · <span id="built"></span></div>
 </div></footer>
 
-<script src="assets/js/rating.js?v=4" defer></script>
-<script src="assets/js/board.js?v=4" defer></script>
+<script src="assets/js/rating.js?v=5" defer></script>
+<script src="assets/js/board.js?v=5" defer></script>
 <script src="assets/js/app.js?v=21" defer></script>
 </body>
 </html>
